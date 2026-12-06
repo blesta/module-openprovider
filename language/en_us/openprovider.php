@@ -98,8 +98,9 @@ $lang['OpenProvider.tab_settings.field.submit']          = 'Update Settings';
 $lang['OpenProvider.tab_settings.message.epp_code']      = 'Epp code: %s'; // %s is epp code
 $lang['OpenProvider.tab_settings.field.is_locked_true']  = 'Domain transfer lock is enabled. Switch to disable it.';
 $lang['OpenProvider.tab_settings.field.is_locked_false'] = 'Domain transfer lock is disabled. Switch to enable it.';
-$lang['OpenProvider.tab_settings.field.private_whois_true']  = 'ID Protection is enabled. Switch to disable it.';
-$lang['OpenProvider.tab_settings.field.private_whois_false'] = 'ID Protection is disabled. Switch to enable it.';
+$lang['OpenProvider.tab_settings.field.private_whois_true']  = 'ID Protection is enabled.';
+$lang['OpenProvider.tab_settings.field.private_whois_false'] = 'ID Protection is disabled.';
+$lang['OpenProvider.tab_settings.note.private_whois']        = 'ID Protection is an add-on of this service. To enable or disable it, change the service\'s configurable options.';
 
 $lang['OpenProvider.tab_dns.title']        = 'DNS Records';
 $lang['OpenProvider.tab_dns.title_list']   = 'DNS Records';

@@ -2314,6 +2314,19 @@ class Openprovider extends RegistrarModule
         $vars->is_private_whois_enabled = isset($op_domain['is_private_whois_enabled'])
             && $op_domain['is_private_whois_enabled'] ? 'true' : 'false';
 
+        // ID protection is billed through the service's configurable option, so the registrar
+        // follows that option rather than a switch on this tab. A domain that is paid for
+        // ID protection but lacks it at the registrar is brought back in line here
+        if ($id_protection && $vars->is_private_whois_enabled == 'false') {
+            $sync_private_whois_response = $this->setPrivateWhois($op_domain['id'], true, $api);
+
+            if ($sync_private_whois_response->getCode() != 0) {
+                $this->assignError($sync_private_whois_response->getMessage());
+            } else {
+                $vars->is_private_whois_enabled = 'true';
+            }
+        }
+
         if ($post) {
             if ($epp_code && isset($post['generate-new-epp']) && $post['generate-new-epp'] == 'true') {
                 $reset_auth_code_response = $api->call('resetAuthCodeDomainRequest', [
@@ -2341,18 +2354,6 @@ class Openprovider extends RegistrarModule
                     $this->assignError($update_is_locked_domain_response->getMessage());
                 } else {
                     $vars->is_locked = isset($domain_transfer_lock) && $domain_transfer_lock ? 'true' : 'false';
-                }
-            }
-
-            if ($id_protection && isset($post['private_whois']) && !empty($post['private_whois'])) {
-                $private_whois = $post['private_whois'] == 'true';
-
-                $update_private_whois_response = $this->setPrivateWhois($op_domain['id'], $private_whois, $api);
-
-                if ($update_private_whois_response->getCode() != 0) {
-                    $this->assignError($update_private_whois_response->getMessage());
-                } else {
-                    $vars->is_private_whois_enabled = $private_whois ? 'true' : 'false';
                 }
             }
         }

@@ -44,7 +44,7 @@
                     'is_private_whois_enabled',
                     'true',
                     isset($vars->is_private_whois_enabled) ? $vars->is_private_whois_enabled == 'true' : false,
-                    ['id' => 'is_private_whois_enabled', 'class' => 'custom-control-input private-whois-switch'],
+                    ['id' => 'is_private_whois_enabled', 'class' => 'custom-control-input', 'disabled' => 'disabled'],
                 ); ?>
                 <?php $this->Form->label(
                     $this->_(
@@ -54,7 +54,7 @@
                     'is_private_whois_enabled',
                     ['class' => 'custom-control-label'],
                 ); ?>
-                <?php $this->Form->fieldHidden('private_whois', '', ['id' => 'private_whois']); ?>
+                <small class="form-text text-muted"><?php $this->_('OpenProvider.tab_settings.note.private_whois'); ?></small>
             </div>
             <?php } ?>
 
@@ -101,14 +101,6 @@
     $('.is_locked-switch').on('click', function () {
         let checked = $(this).is(':checked');
         let input = $('input[name="lock"]')[0]
-        input.value = checked ? 'true' : 'false';
-
-        $('form').submit();
-    });
-
-    $('.private-whois-switch').on('click', function () {
-        let checked = $(this).is(':checked');
-        let input = $('input[name="private_whois"]')[0]
         input.value = checked ? 'true' : 'false';
 
         $('form').submit();

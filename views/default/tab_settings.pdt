@@ -48,7 +48,7 @@ $this->Form->create(null, ['id' => 'tab-settings-form']);
                 'is_private_whois_enabled',
                 'true',
                 isset($vars->is_private_whois_enabled) ? $vars->is_private_whois_enabled == 'true' : false,
-                ['id' => 'is_private_whois_enabled', 'class' => 'form-check-input private-whois-switch'],
+                ['id' => 'is_private_whois_enabled', 'class' => 'form-check-input', 'disabled' => 'disabled'],
             ); ?>
             <?php $this->Form->label(
                 $this->_(
@@ -59,7 +59,7 @@ $this->Form->create(null, ['id' => 'tab-settings-form']);
                 ['class' => 'form-check-label'],
             ); ?>
         </div>
-        <?php $this->Form->fieldHidden('private_whois', '', ['id' => 'private_whois']); ?>
+        <div class="form-text"><?php $this->_('OpenProvider.tab_settings.note.private_whois'); ?></div>
     </div>
     <?php } ?>
 
@@ -106,12 +106,6 @@ $this->Form->create(null, ['id' => 'tab-settings-form']);
 
     document.querySelector('.is_locked-switch').addEventListener('click', function() {
         document.querySelector('input[name="lock"]').value = this.checked ? 'true' : 'false';
-        document.getElementById('tab-settings-form').submit();
-    });
-
-    var private_whois_el = document.querySelector('.private-whois-switch');
-    if (private_whois_el) private_whois_el.addEventListener('click', function() {
-        document.querySelector('input[name="private_whois"]').value = this.checked ? 'true' : 'false';
         document.getElementById('tab-settings-form').submit();
     });
 </script>
