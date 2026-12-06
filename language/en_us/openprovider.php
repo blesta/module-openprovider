@@ -134,5 +134,12 @@ $lang['OpenProvider.!error.dns.record_add_failed']    = 'The DNS record could no
 $lang['OpenProvider.!error.dns.record_delete_failed'] = 'The DNS record could not be deleted. Please try again later.';
 $lang['OpenProvider.!error.dns.zone_create_failed']   = 'The DNS zone could not be created. Please check the record values and try again.';
 $lang['OpenProvider.!error.dns.see_module_log']       = 'The error returned by the registrar is in the module log.';
+$lang['OpenProvider.!error.dns.name.format']          = 'The record name may only contain letters, numbers, hyphens, underscores, dots, asterisks and @.';
+$lang['OpenProvider.!error.dns.type.valid']           = 'Please select a valid record type.';
+$lang['OpenProvider.!error.dns.type.protected']       = 'Records of this type cannot be managed here.';
+$lang['OpenProvider.!error.dns.value.empty']          = 'Please enter a value for the record.';
+$lang['OpenProvider.!error.dns.ttl.format']           = 'The TTL must be a whole number of at least 60 seconds.';
+$lang['OpenProvider.!error.dns.prio.format']          = 'The priority must be a whole number between 0 and 65535.';
+$lang['OpenProvider.!error.dns.prio.empty']           = 'MX and SRV records require a priority.';
 
 $lang['OpenProvider.!error.service.domain.status_not_active_in_blesta'] = 'That section is not accessible while the service is not in an Active state.';

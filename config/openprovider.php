@@ -124,6 +124,12 @@ Configure::set('OpenProvider.dns_record_types', [
     'TXT' => 'TXT'
 ]);
 
+// DNS record types that hold the zone together; clients may neither add nor delete them
+Configure::set('OpenProvider.dns_protected_record_types', ['NS', 'SOA']);
+
+// DNS record types that require a priority
+Configure::set('OpenProvider.dns_priority_record_types', ['MX', 'SRV']);
+
 // Domain fields
 Configure::set('OpenProvider.domain_fields', [
     'domain' => [

@@ -312,6 +312,62 @@ class Openprovider extends RegistrarModule
     }
 
     /**
+     * Performs migration of data from $current_version (the current installed version)
+     * to the given file set version. Runs once per company the module is installed under.
+     *
+     * @param string $current_version The current installed version of this module
+     */
+    public function upgrade($current_version)
+    {
+        if (version_compare($current_version, '3.1.0', '<')) {
+            $this->upgrade3_1_0();
+        }
+    }
+
+    /**
+     * Upgrades the module to 3.1.0
+     *
+     * Access to the EPP code became a package setting, so every existing domain package, which
+     * showed the EPP code unconditionally before, keeps that behaviour. The cached TLD price list
+     * is also cleared because the previous version only cached the first page of TLDs.
+     */
+    private function upgrade3_1_0(): void
+    {
+        if (!isset($this->Record)) {
+            Loader::loadComponents($this, ['Record']);
+        }
+
+        $module = $this->getModule();
+        if (!$module) {
+            return;
+        }
+
+        // Only packages without an explicit epp_code setting are backfilled
+        $packages = $this->Record->select(['packages.id'])
+            ->from('packages')
+            ->on('package_meta.key', '=', 'epp_code')
+            ->leftJoin('package_meta', 'package_meta.package_id', '=', 'packages.id', false)
+            ->where('packages.module_id', '=', $module->id)
+            ->where('package_meta.package_id', '=', null)
+            ->fetchAll();
+
+        foreach ($packages as $package) {
+            $this->Record->insert('package_meta', [
+                'package_id' => $package->id,
+                'key'        => 'epp_code',
+                'value'      => '1',
+                'serialized' => '0',
+                'encrypted'  => '0',
+            ]);
+        }
+
+        Cache::clearCache(
+            'tlds_prices',
+            Configure::get('Blesta.company_id') . DS . 'modules' . DS . 'openprovider' . DS
+        );
+    }
+
+    /**
      * Validates input data when attempting to edit a package, returns the meta
      * data to save when editing a package. Performs any action required to edit
      * the package on the remote server. Sets Input errors on failure,
@@ -1890,39 +1946,53 @@ class Openprovider extends RegistrarModule
 
         $not_found_codes = Configure::get('OpenProvider.dns_zone_not_found_codes') ?? [];
 
+        // Clients may not touch the records that hold the zone together (NS, SOA); staff may
+        $record_types = Configure::get('OpenProvider.dns_record_types') ?? [];
+        $protected_types = $this->isPageOnClientSide($view)
+            ? (Configure::get('OpenProvider.dns_protected_record_types') ?? [])
+            : [];
+        $record_types = array_diff_key($record_types, array_flip($protected_types));
+
         if ($post && isset($post['action'])) {
             $operation = $post['action'] == 'delete' ? 'remove' : 'add';
-            $record = $this->getDnsRecordFromPost($post, $domain_name);
             $error_key = $operation == 'remove' ? 'record_delete_failed' : 'record_add_failed';
 
-            $response = $api->call('modifyZoneDnsRequest', [
-                'name'    => $domain_name,
-                'records' => [
-                    $operation => [$record],
-                ],
-            ]);
-            $this->logRequest($api);
+            if ($this->validateDnsRecord($post, $operation, $record_types, $protected_types)) {
+                $record = $this->getDnsRecordFromPost($post, $domain_name);
 
-            // Openprovider requires at least one record to create a zone, so the first
-            // record added to a domain without a zone creates the zone
-            if (
-                $operation == 'add'
-                && $this->isFailedResponse($response)
-                && in_array($response->getCode(), $not_found_codes)
-            ) {
-                $response = $api->call('createZoneDnsRequest', [
-                    'domain'  => $this->splitDomainName($domain_name),
-                    'type'    => 'master',
-                    'records' => [$record],
+                $response = $api->call('modifyZoneDnsRequest', [
+                    'name'    => $domain_name,
+                    'records' => [
+                        $operation => [$record],
+                    ],
                 ]);
                 $this->logRequest($api);
-                $error_key = 'zone_create_failed';
+
+                // Openprovider requires at least one record to create a zone, so the first
+                // record added to a domain without a zone creates the zone
+                if (
+                    $operation == 'add'
+                    && $this->isFailedResponse($response)
+                    && in_array($response->getCode(), $not_found_codes)
+                ) {
+                    $response = $api->call('createZoneDnsRequest', [
+                        'domain'  => $this->splitDomainName($domain_name),
+                        'type'    => 'master',
+                        'records' => [$record],
+                    ]);
+                    $this->logRequest($api);
+                    $error_key = 'zone_create_failed';
+                }
+
+                // The raw registrar error is kept in the module log; users get a generic message
+                if ($this->isFailedResponse($response)) {
+                    $this->assignError($this->getDnsErrorMessage($error_key, $view));
+                }
             }
 
-            // The raw registrar error is kept in the module log; users get a generic message
-            if ($this->isFailedResponse($response)) {
-                $this->assignError($this->getDnsErrorMessage($error_key, $view));
-
+            // Keep what the user typed in the "add" form when adding failed; a failed delete
+            // must not fill the form with the record that was being deleted
+            if ($operation == 'add' && $this->Input->errors()) {
                 $vars = (object) $post;
             }
         }
@@ -1954,7 +2024,8 @@ class Openprovider extends RegistrarModule
         $this->view->set('zone_exists', $zone_exists);
         $this->view->set('zone_error', $zone_error);
         $this->view->set('records', $records);
-        $this->view->set('record_types', Configure::get('OpenProvider.dns_record_types'));
+        $this->view->set('record_types', $record_types);
+        $this->view->set('protected_types', $protected_types);
         $this->view->set('nameservers', $nameservers);
         $this->view->set('uses_op_nameservers', $this->usesOpenproviderNameservers($nameservers));
 
@@ -2029,6 +2100,116 @@ class Openprovider extends RegistrarModule
         }
 
         return $message;
+    }
+
+    /**
+     * Validates the DNS record submitted from the DNS tab. Sets Input errors on failure
+     *
+     * @param array $post form data containing the record name, type, value, ttl and priority
+     * @param string $operation 'add' or 'remove'
+     * @param array $record_types the record types the user may add, keyed by type
+     * @param array $protected_types the record types the user may neither add nor remove
+     *
+     * @return bool true if the record is valid
+     */
+    private function validateDnsRecord(
+        array &$post,
+        string $operation,
+        array $record_types,
+        array $protected_types
+    ): bool {
+        $this->Input->setRules($this->getDnsRecordRules($post, $operation, $record_types, $protected_types));
+
+        return $this->Input->validates($post);
+    }
+
+    /**
+     * Builds the Input rules for a DNS record submitted from the DNS tab
+     *
+     * A removal only checks the type, because the other values are those of the existing record
+     * as the registrar returned them. An addition checks every field locally, so the user gets a
+     * specific message instead of the registrar's generic rejection
+     *
+     * @param array $post form data containing the record name, type, value, ttl and priority
+     * @param string $operation 'add' or 'remove'
+     * @param array $record_types the record types the user may add, keyed by type
+     * @param array $protected_types the record types the user may neither add nor remove
+     *
+     * @return array the Input rules
+     */
+    private function getDnsRecordRules(
+        array $post,
+        string $operation,
+        array $record_types,
+        array $protected_types
+    ): array {
+        $rules = [
+            'type' => [
+                'protected' => [
+                    'rule'    => ['in_array', $protected_types],
+                    'negate'  => true,
+                    'message' => Language::_('OpenProvider.!error.dns.type.protected', true),
+                    'last'    => true,
+                ],
+            ],
+        ];
+
+        if ($operation == 'remove') {
+            return $rules;
+        }
+
+        $priority_types = Configure::get('OpenProvider.dns_priority_record_types') ?? [];
+
+        $rules['type']['valid'] = [
+            'rule'    => ['in_array', array_keys($record_types)],
+            'message' => Language::_('OpenProvider.!error.dns.type.valid', true),
+        ];
+        // Fields may be absent from a hand-made request, so every rule copes with null
+        $rules['name'] = [
+            'format' => [
+                'rule'    => function ($name) {
+                    return preg_match('/^[a-z0-9_.\-*@]*$/i', trim((string) $name)) === 1;
+                },
+                'message' => Language::_('OpenProvider.!error.dns.name.format', true),
+            ],
+        ];
+        $rules['value'] = [
+            'empty' => [
+                'rule'    => function ($value) {
+                    return trim((string) $value) !== '';
+                },
+                'message' => Language::_('OpenProvider.!error.dns.value.empty', true),
+            ],
+        ];
+        $rules['ttl'] = [
+            'format' => [
+                // A blank TTL falls back to the default
+                'rule'    => function ($ttl) {
+                    $ttl = trim((string) $ttl);
+
+                    return $ttl === '' || (ctype_digit($ttl) && (int) $ttl >= 60);
+                },
+                'message' => Language::_('OpenProvider.!error.dns.ttl.format', true),
+            ],
+        ];
+        $rules['prio'] = [
+            'empty' => [
+                'rule'    => function ($prio) use ($post, $priority_types) {
+                    return trim((string) $prio) !== '' || !in_array($post['type'] ?? '', $priority_types);
+                },
+                'message' => Language::_('OpenProvider.!error.dns.prio.empty', true),
+            ],
+            'format' => [
+                'rule'    => function ($prio) {
+                    $prio = trim((string) $prio);
+
+                    return $prio === '' || (ctype_digit($prio) && (int) $prio <= 65535);
+                },
+                'message' => Language::_('OpenProvider.!error.dns.prio.format', true),
+            ],
+        ];
+
+        return $rules;
     }
 
     /**

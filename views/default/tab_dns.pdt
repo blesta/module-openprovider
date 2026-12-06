@@ -34,6 +34,7 @@
             <td><?php echo $this->Html->safe($record['prio'] ?? null); ?></td>
             <td><?php echo $this->Html->safe($record['ttl'] ?? null); ?></td>
             <td>
+                <?php if (!in_array(strtoupper($record['type'] ?? ''), $protected_types ?? [])) { ?>
                 <?php
                 $this->Form->create();
                 $this->Form->fieldHidden('name', $record['name'] ?? null);
@@ -48,6 +49,7 @@
                 ]);
                 $this->Form->end();
                 ?>
+                <?php } ?>
             </td>
         </tr>
         <?php } ?>
