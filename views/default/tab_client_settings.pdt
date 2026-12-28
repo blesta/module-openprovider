@@ -38,6 +38,26 @@
                 <?php $this->Form->fieldHidden('lock', '', ['id' => 'lock']); ?>
             </div>
 
+            <?php if ($id_protection ?? false) { ?>
+            <div class="custom-control custom-switch">
+                <?php $this->Form->fieldCheckbox(
+                    'is_private_whois_enabled',
+                    'true',
+                    isset($vars->is_private_whois_enabled) ? $vars->is_private_whois_enabled == 'true' : false,
+                    ['id' => 'is_private_whois_enabled', 'class' => 'custom-control-input', 'disabled' => 'disabled'],
+                ); ?>
+                <?php $this->Form->label(
+                    $this->_(
+                        'OpenProvider.tab_settings.field.private_whois' . '_' . $vars->is_private_whois_enabled,
+                        true
+                    ),
+                    'is_private_whois_enabled',
+                    ['class' => 'custom-control-label'],
+                ); ?>
+                <small class="form-text text-muted"><?php $this->_('OpenProvider.tab_settings.note.private_whois'); ?></small>
+            </div>
+            <?php } ?>
+
         <?php $this->Form->end(); ?>
     </div>
 </div>
