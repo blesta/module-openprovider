@@ -536,7 +536,15 @@ class Openprovider extends RegistrarModule
         $use_module        = isset($vars['use_module']) && $vars['use_module'] == 'true';
 
         if (isset($vars['service_id']) && !empty($vars['service_id'])) {
-            $vars = array_merge($vars, $this->getServiceFields($vars['service_id']));
+            // Only reuse the stored fields of the service being activated
+            $vars = array_merge(
+                $vars,
+                $this->getServiceFields(
+                    (int)$vars['service_id'],
+                    $vars['client_id'] ?? null,
+                    $package->module_id ?? null
+                )
+            );
         }
 
         if ($is_service_domain && isset($vars['domain'])) {
@@ -573,16 +581,29 @@ class Openprovider extends RegistrarModule
 
     /**
      * @param $service_id
+     * @param $client_id
+     * @param $module_id
      *
-     * @return array
+     * @return array The stored fields, empty if the service does not exist for the given client and module
      */
-    private function getServiceFields($service_id)
+    private function getServiceFields($service_id, $client_id, $module_id)
     {
         if (!isset($this->Services)) {
             Loader::loadModels($this, ['Services']);
         }
 
         $service = $this->Services->get($service_id);
+
+        if (!$service
+            || empty($client_id)
+            || empty($module_id)
+            || empty($service->client_id)
+            || empty($service->package->module_id)
+            || $service->client_id != $client_id
+            || $service->package->module_id != $module_id
+        ) {
+            return [];
+        }
 
         $service_data = [];
         foreach ($service->fields as $field) {
